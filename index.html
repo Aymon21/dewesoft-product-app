@@ -357,10 +357,13 @@ function startScan() {
   s.start({facingMode:'environment'}, {fps:10, qrbox:{width:230, height:150}}, txt => {
     stopScan().then(() => {
       if (V.v === 'link') { V.bc = txt.trim(); V.bcscan = false; render(); $('lmsg').textContent = '바코드를 읽었어요: '+txt; return; }
-      const f = unitBy(txt); if (f) go({v:'unit', code:f.code}); else { render(); $('serr').textContent = '등록되지 않은 코드예요 ('+txt+'). 관리자에게 바코드 연결을 요청하세요.'; }
+      const f = unitBy(txt); if (f) go({v:'unit', code:f.code}); else unknownCode(txt.trim());
     });
   }, () => {}).catch(() => { scanner = null; fail('카메라 권한을 허용해 주세요. 미리보기 화면에서는 카메라가 꺼져 있어요. 아래에 코드를 직접 입력해 시험해 보세요.'); });
 }
+function unknownCode(txt) { V.lastUnknown = txt;
+  if (isAdmin()) openSheet(`<h3>아직 연결되지 않은 코드예요</h3><p class="note">${esc(txt)}</p><p class="note">본사 QR이나 제조사 바코드라면 지금 제품 번호에 연결해 두세요. 다음부터는 누가 찍어도 바로 인식돼요.</p><button class="btn" data-act="linkthis">이 코드를 제품에 연결하기</button><button class="btn ghost" data-act="close">닫기</button>`);
+  else openSheet(`<h3>아직 연결되지 않은 코드예요</h3><p class="note">${esc(txt)}</p><p class="note">박은서 님이나 장현익 님께 이 제품의 QR 연결을 요청해 주세요.</p><button class="btn ghost" data-act="close">확인</button>`); }
 function openSheet(html) { sheet = html; closeSheet(true); const bg = document.createElement('div'); bg.id = 'sheetbg'; bg.dataset.act = 'close'; const s = document.createElement('div'); s.id = 'sheet'; s.innerHTML = '<div class="grab"></div>'+html; $('app').append(bg, s); }
 function closeSheet(keep) { ['sheetbg','sheet'].forEach(i => { const e = $(i); if (e) e.remove(); }); if (!keep) sheet = null; }
 let R = {c:'', days:14, other:false};
@@ -389,7 +392,8 @@ document.addEventListener('click', async e => { const t = e.target.closest('[dat
     try { const res = await call('login', {user:name, pin}); SESSION = res.session; ME = {name, role:(USERS.find(x => x.n===name)||{}).role}; if (!LIVE) res.data = viewOf(LDB); apply(res);
       ls.set(KEY+'-auth', {name, session:SESSION}); go({v:'home'}); } catch(x) { err('lerr', x); } break; }
   case 'logout': logout(); USERS = LIVE ? await call('users') : LOCAL.users(); render(); break;
-  case 'code': { const f = unitBy($('sc').value); if (!f) { $('serr').textContent = '등록되지 않은 코드예요. 관리자에게 바코드 연결을 요청하세요.'; return; } go({v:'unit', code:f.code}); break; }
+  case 'code': { const v = $('sc').value.trim(); const f = unitBy(v); if (!f) { if (v) unknownCode(v); return; } go({v:'unit', code:f.code}); break; }
+  case 'linkthis': go({v:'link', bc:V.lastUnknown}); break;
   case 'pool': V.pool = arg; await stopScan(); render(); break;
   case 'unit': go({v:'unit', code:arg}); break;
   case 'unit2': go({v:'unit', code:arg, from:'item:'+V.id, navOn:'status'}); break;
