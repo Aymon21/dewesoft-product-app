@@ -387,6 +387,7 @@ document.addEventListener('click', async e => { const t = e.target.closest('[dat
   try { switch (a) {
   case 'nav': go({v:arg}); if (LIVE && (arg==='home' || arg==='status') && (!DB.updated || new Date()-DB.updated > 30000)) refresh(); break;
   case 'close': closeSheet(); break;
+  case 'exitapp': exiting = true; closeSheet(); try { window.close(); } catch(e) {} history.back(); break;
   case 'refresh': await refresh(); break;
   case 'login': { const name = $('lu').value, pin = $('lp').value;
     try { const res = await call('login', {user:name, pin}); SESSION = res.session; ME = {name, role:(USERS.find(x => x.n===name)||{}).role}; if (!LIVE) res.data = viewOf(LDB); apply(res);
@@ -437,6 +438,20 @@ document.addEventListener('input', e => { const k = e.target.dataset.inp; if (!k
   else if (k === 'bc') V.bc = e.target.value; else if (k === 'rc') R.c = e.target.value.trim();
   else if (k === 'rd') { R.days = Math.max(0, Math.min(365, +e.target.value||0)); const b = $('rbtn'); if (b) b.textContent = b.textContent.split(' · ')[0]+' · '+(R.days ? md(addDays(b.dataset.act==='doext' ? (DB.units.find(x => x.code===V.code).r.d > today() ? DB.units.find(x => x.code===V.code).r.d : today()) : today(), R.days))+' 반납 예정' : '기간을 입력하세요'); } });
 document.addEventListener('keydown', e => { if (e.key !== 'Enter') return; if (e.target.id === 'sc') document.querySelector('[data-act="code"]').click(); if (e.target.id === 'lp') document.querySelector('[data-act="login"]').click(); });
+
+/* ---------- 휴대폰 뒤로가기: 앞 화면으로, 첫 화면에서는 종료 확인 ---------- */
+let exiting = false;
+const BACK = {scan:'home', status:'home', settings:'home', item:'status', myhist:'settings', add:'settings', link:'settings', qr:'settings', edit:'settings', staff:'settings', export:'settings'};
+try { history.replaceState({base:1}, ''); history.pushState({trap:1}, ''); } catch(e) {}
+window.addEventListener('popstate', () => {
+  if (exiting) return;
+  try { history.pushState({trap:1}, ''); } catch(e) {}
+  if (busy) return;
+  if (sheet || $('sheet')) { closeSheet(); clearTimeout(timer); if (V.v === 'unit' && !DB.units.find(x => x.code === V.code)?.r && timer) go({v:'home'}); return; }
+  if (V.v === 'unit') { const f = V.from || 'nav:home'; go(f.startsWith('item:') ? {v:'item', id:f.slice(5)} : {v:f.split(':')[1] || 'home'}); return; }
+  if (BACK[V.v]) { go({v:BACK[V.v]}); return; }
+  openSheet(`<h3>앱을 종료할까요?</h3><p class="note">대여·반납 기록은 이미 구글 시트에 저장돼 있어요.</p><button class="btn" data-act="exitapp">종료</button><button class="btn ghost" data-act="close">취소</button>`);
+});
 
 (async function boot() {
   render();
