@@ -233,7 +233,8 @@ const isAppAdmin = () => ME && ME.role === '앱 관리자';
 function stTag(u) { if (!u.r) return '<span class="tag t-in">보관 중</span>'; if (u.r.leg || !u.r.d) return '<span class="tag t-out">대여 중</span>';
   const l = left(u.r); return l < 0 ? `<span class="tag t-late">${-l}일 지남</span>` : l <= 2 ? `<span class="tag t-late">${l}일 남음</span>` : `<span class="tag t-out">${perLabel(l)} 남음</span>`; }
 async function stopScan() { if (scanner) { const s = scanner; scanner = null; try { await s.stop(); } catch(e) {} try { s.clear(); } catch(e) {} } }
-function go(v) { stopScan(); V = v; closeSheet(); clearTimeout(timer); render(); $('mn').scrollTop = 0; }
+function go(v) { stopScan(); V = v; closeSheet(); clearTimeout(timer); render(); $('mn').scrollTop = 0; markBack(); }
+function markBack() { try { if (!navigator.userActivation || navigator.userActivation.isActive) history.pushState({trap:1}, ''); } catch(e) {} }
 async function refresh() { if (!ME) return; try { apply(await call('data')); render(); } catch(e) { toastErr(e); } }
 function toastErr(e) { openSheet(`<h3>잠깐만요</h3><p class="note err">${esc(e.message)}</p><button class="btn ghost" data-act="close">확인</button>`); }
 function head(title, sub, back) { $('hd').innerHTML = (back ? `<button class="back" data-act="${back}">← 뒤로</button>` : `<div class="brand"><div>DEWE<b>SOFT</b></div><span>${LIVE ? '구글 시트 연결됨' : '체험 모드 · 이 기기에만 저장'}</span></div>`)+`<h1>${esc(title)}</h1>`+(sub ? `<p>${esc(sub)}</p>` : ''); }
@@ -382,11 +383,12 @@ function extSheet() { const u = DB.units.find(x => x.code === V.code); const bas
   <p class="note err" id="rerr"></p><button class="btn" id="rbtn" data-act="doext">연장 · ${R.days ? md(addDays(base,R.days))+' 반납 예정' : '기간을 입력하세요'}</button><button class="btn ghost" data-act="close">취소</button>`; }
 const err = (id, e) => { const el = $(id); if (el) el.textContent = e.message || e; else toastErr(e); };
 
+document.addEventListener('click', () => { if (!armed) { armed = true; markBack(); } }, true);
 document.addEventListener('click', async e => { const t = e.target.closest('[data-act]'); if (!t || busy) return; const [a, ...p] = t.dataset.act.split(':'); const arg = p.join(':');
   const u = V.code && DB && DB.units.find(x => x.code === V.code);
   try { switch (a) {
   case 'nav': go({v:arg}); if (LIVE && (arg==='home' || arg==='status') && (!DB.updated || new Date()-DB.updated > 30000)) refresh(); break;
-  case 'close': closeSheet(); break;
+  case 'close': closeSheet(); markBack(); break;
   case 'exitapp': exiting = true; closeSheet(); try { window.close(); } catch(e) {} history.back(); break;
   case 'refresh': await refresh(); break;
   case 'login': { const name = $('lu').value, pin = $('lp').value;
@@ -440,13 +442,12 @@ document.addEventListener('input', e => { const k = e.target.dataset.inp; if (!k
 document.addEventListener('keydown', e => { if (e.key !== 'Enter') return; if (e.target.id === 'sc') document.querySelector('[data-act="code"]').click(); if (e.target.id === 'lp') document.querySelector('[data-act="login"]').click(); });
 
 /* ---------- 휴대폰 뒤로가기: 앞 화면으로, 첫 화면에서는 종료 확인 ---------- */
-let exiting = false;
+let exiting = false, armed = false;
 const BACK = {scan:'home', status:'home', settings:'home', item:'status', myhist:'settings', add:'settings', link:'settings', qr:'settings', edit:'settings', staff:'settings', export:'settings'};
 try { history.replaceState({base:1}, ''); history.pushState({trap:1}, ''); } catch(e) {}
 window.addEventListener('popstate', () => {
   if (exiting) return;
-  try { history.pushState({trap:1}, ''); } catch(e) {}
-  if (busy) return;
+  if (busy) { markBack(); return; }
   if (sheet || $('sheet')) { closeSheet(); clearTimeout(timer); if (V.v === 'unit' && !DB.units.find(x => x.code === V.code)?.r && timer) go({v:'home'}); return; }
   if (V.v === 'unit') { const f = V.from || 'nav:home'; go(f.startsWith('item:') ? {v:'item', id:f.slice(5)} : {v:f.split(':')[1] || 'home'}); return; }
   if (BACK[V.v]) { go({v:BACK[V.v]}); return; }
