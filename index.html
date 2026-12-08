@@ -239,7 +239,7 @@ function markBack() { try { if (!navigator.userActivation || navigator.userActiv
 async function refresh() { if (!ME) return; try { apply(await call('data')); render(); } catch(e) { toastErr(e); } }
 function toastErr(e) { openSheet(`<h3>잠깐만요</h3><p class="note err">${esc(e.message)}</p><button class="btn ghost" data-act="close">확인</button>`); }
 function head(title, sub, back) { $('hd').innerHTML = (back ? `<button class="back" data-act="${back}">← 뒤로</button>` : `<div class="brand"><div>DEWE<b>SOFT</b></div><span>${LIVE ? '구글 시트 연결됨' : '체험 모드 · 이 기기에만 저장'}</span></div>`)+`<h1>${esc(title)}</h1>`+(sub ? `<p>${esc(sub)}</p>` : ''); }
-function nav(on) { $('nv').innerHTML = ME ? [['home','▦','스캔'],['status','☰','전체 현황'],['settings','⚙',isAdmin()?'설정·관리':'설정']].map(([k,i,t]) => `<button data-act="nav:${k}" class="${on===k?'on':''}"><i>${i}</i>${t}</button>`).join('') : ''; }
+function nav(on) { $('nv').innerHTML = ME ? [['home','⌂','홈'],['status','☰','전체 현황'],['settings','⚙',isAdmin()?'설정·관리':'설정']].map(([k,i,t]) => `<button data-act="nav:${k}" class="${on===k?'on':''}"><i>${i}</i>${t}</button>`).join('') : ''; }
 const sel = (id,chg,cur) => `<select id="${id}" data-chg="${chg}"><option value="">제품 선택</option>${DB.items.map(i => `<option value="${esc(i.id)}" ${i.id===cur?'selected':''}>${esc(i.name)}</option>`).join('')}</select>`;
 
 const views = {
@@ -253,10 +253,15 @@ login() { head('제품 관리','성함을 고르고 비밀번호 4자리를 입�
   <button class="btn" data-act="login">시작하기</button>
   <p class="note" style="text-align:center;margin-top:8px">한 번 로그인하면 이 휴대폰에 저장돼요</p></div>`; },
 home() { head('안녕하세요, '+ME.name+' 님','제품의 QR 또는 바코드를 찍어 주세요'); nav('home');
-  const mine = DB.units.filter(u => u.r && u.r.u === ME.name).sort((a,b) => (b.r.s||'').localeCompare(a.r.s||''));
+  const lt = {}; DB.log.forEach(x => { if ((x.type === '대여' || x.type === '기간 연장') && !lt[x.code]) lt[x.code] = x.t; });
+  const key = u => lt[u.code] || u.r.s || '';
+  const all = DB.units.filter(u => u.r).sort((a,b) => key(b).localeCompare(key(a)) || a.code.localeCompare(b.code));
+  const mine = all.filter(u => u.r.u === ME.name), f = V.hf || 'all', list = f === 'mine' ? mine : all;
+  const who = u => u.r.u === '엑셀 기준' ? '엑셀 기준' : (u.r.u === ME.name ? '나' : u.r.u);
   return `<button class="big" data-act="nav:scan"><span class="ico">▦</span><span><b>스캔하기</b><small>눌러서 카메라 켜기</small></span></button>
-  <div class="card"><div class="row"><h3>내가 빌린 제품 · 최신순</h3><span class="tag t-out">${mine.length}개</span></div>
-  ${mine.length ? mine.map(u => `<div class="item" data-act="unit:${esc(u.code)}"><div class="row"><b>${esc(uname(u))}</b>${stTag(u)}</div><p>${esc(unum(u))} · ${esc(u.r.c)} · ${md(u.r.s)} 대여 · ${md(u.r.d)} 반납 예정</p></div>`).join('') : '<p class="note">빌린 제품이 없어요. 스캔해서 대여해 보세요.</p>'}</div>`; },
+  <div class="chips dchips"><button class="chip ${f==='all'?'on':''}" data-act="hf:all">전체 대여 중 ${all.length}</button><button class="chip ${f==='mine'?'on':''}" data-act="hf:mine">내가 빌린 것 ${mine.length}</button></div>
+  <div class="card"><div class="row"><h3>${f==='mine' ? '내가 빌린 제품' : '대여 중인 제품'} · 최신순</h3><span class="tag t-out">${list.length}개</span></div>
+  ${list.length ? list.map(u => `<div class="item" data-act="unit:${esc(u.code)}"><div class="row"><b>${esc(uname(u))}</b>${stTag(u)}</div><p>${esc(unum(u))} · <span style="color:var(--ink);font-weight:700">${esc(who(u))}</span> · ${esc(u.r.c)}${u.r.s ? ' · '+md(u.r.s)+' 대여 · '+md(u.r.d)+' 반납 예정' : ''}</p></div>`).join('') : `<p class="note">${f==='mine' ? '빌린 제품이 없어요. 스캔해서 대여해 보세요.' : '지금 대여 중인 제품이 없어요.'}</p>`}</div>`; },
 scan() { head('스캔','QR이나 바코드를 네모 안에 맞춰 주세요','nav:home'); nav('home');
   const it = V.it || '', hasD = it && DB.units.some(u => u.item===it && u.pool==='D'), pool = hasD ? (V.pool||'S') : 'S';
   const list = it ? DB.units.filter(u => u.item===it && u.pool===pool) : [];
@@ -403,6 +408,7 @@ document.addEventListener('click', async e => { const t = e.target.closest('[dat
   case 'unit2': go({v:'unit', code:arg, from:'item:'+V.id, navOn:'status'}); break;
   case 'item': go({v:'item', id:arg}); break;
   case 'f': V.f = arg; render(); break;
+  case 'hf': V.hf = arg; render(); break;
   case 'rent': R = {c:'', days:14, other:false}; openSheet(rentSheet()); break;
   case 'ext': R = {c:'', days:7, other:false}; openSheet(extSheet()); break;
   case 'c': R.c = arg; openSheet(rentSheet()); break;
