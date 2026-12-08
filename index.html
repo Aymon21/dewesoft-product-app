@@ -295,11 +295,11 @@ status() { const out = DB.units.filter(u => u.r).length;
   if (q) its = its.filter(x => x.i.name.toLowerCase().includes(q) || x.us.some(u => u.r && (u.r.u+' '+u.r.c).toLowerCase().includes(q)));
   if (f==='out') its = its.filter(x => x.us.some(u => u.r));
   if (f==='late') its = its.filter(x => x.us.some(u => { const l = left(u.r); return l !== null && l <= 2; }));
-  if (f==='demo') its = its.filter(x => x.D.length);
+  if (f==='free') its = its.filter(x => x.us.some(u => !u.r));
   const pool = (arr,cls,nm) => { const a = arr.filter(u => !u.r).length; return `<div class="pool ${cls}"><small>${nm} · 남은 수량</small><b>${a} / ${arr.length}</b><div class="meter"><span style="width:${arr.length ? a/arr.length*100 : 0}%"></span></div></div>`; };
   return `<button class="btn dark" data-act="refresh" style="padding:9px;font-size:13px">↻ 새로고침${DB.updated ? ' · '+pad(DB.updated.getHours())+':'+pad(DB.updated.getMinutes())+' 기준' : ''}</button>
   <input id="sq" placeholder="🔍 제품 이름, 성함, 고객사 검색" value="${esc(V.q||'')}" data-inp="q">
-  <div class="chips dchips">${[['all','전체'],['out','대여 중'],['late','기간 임박·지남'],['demo','데모 있는 제품']].map(([k,t]) => `<button class="chip ${f===k?'on':''}" data-act="f:${k}">${t}</button>`).join('')}</div>
+  <div class="chips dchips">${[['all','전체'],['out','대여 중'],['late','기간 임박·지남'],['free','대여 가능 제품']].map(([k,t]) => `<button class="chip ${f===k?'on':''}" data-act="f:${k}">${t}</button>`).join('')}</div>
   <div class="legend"><span><i style="background:#16a34a"></i>재고 남음</span><span><i style="background:#2563eb"></i>데모 남음</span><span><i style="background:#f8c9a6"></i>대여 중</span></div>
   <div class="card" style="padding:4px 14px">${its.length ? its.map(x => `<div class="item" data-act="item:${esc(x.i.id)}"><div class="row"><b>${esc(x.i.name)}</b>${x.us.some(u => { const l = left(u.r); return l !== null && l < 0; }) ? '<span class="tag t-late">기간 지남</span>' : x.D.length ? '<span class="tag t-demo">데모 있음</span>' : ''}</div>
   <div class="pools" style="${x.D.length ? '' : 'grid-template-columns:1fr'}">${pool(x.S,'','재고')}${x.D.length ? pool(x.D,'demo','데모') : ''}</div></div>`).join('') : '<p class="empty">찾는 제품이 없어요</p>'}</div>`; },
