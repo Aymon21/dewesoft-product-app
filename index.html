@@ -201,6 +201,8 @@ const LOCAL = {
     if (!last) throw Error('줄일 수량이 없어요'); if (last.r) throw Error('마지막 번호가 대여 중이라 줄일 수 없어요'); LDB.units.splice(LDB.units.indexOf(last),1); },
   delitem(p) { if (LDB.units.some(x => x.item===p.id && x.r)) throw Error('대여 중인 번호가 있어 삭제할 수 없어요'); LDB.units = LDB.units.filter(x => x.item!==p.id); LDB.items = LDB.items.filter(x => x.id!==p.id); },
   resetpin(p) { delete LDB.pins[p.target]; },
+  setsn(p) { p.list.forEach(x => { const d = LDB.units.find(u => u.sn === x.sn && u.code !== x.code && !p.list.some(y => y.code === u.code)); if (x.sn && d) throw Error('이미 '+d.code+'에 등록된 S/N이에요: '+x.sn); });
+    p.list.forEach(x => { lunit(x.code).sn = x.sn; }); },
   data() {}
 };
 
@@ -336,14 +338,17 @@ qr() { head('QR 라벨','크기를 고르고 제품을 고르면 번호마다 �
   ${it ? `<div class="card" style="background:#fff"><div class="qrs">${list.map(u => `<div class="qr q-${q}"><div data-qr="${esc(u.code)}"></div><span><b>${esc(u.code)}</b><small>${esc(uname(u))} · ${esc(poolName(u.pool))}</small></span></div>`).join('')}</div></div>
   <button class="btn noprint" data-act="print">인쇄하기 (${list.length}장)</button>` : ''}
   <p class="note noprint">작은 케이블은 QR 10mm(약 1cm)를 권해요. 8mm는 휴대폰을 4~5cm까지 가까이 대야 읽히고, 레이저 프린터로 뽑아야 선명해요. 라벨에는 번호(예: A12-S03)가 글자로도 찍혀 있어서, QR이 상해도 번호로 찾을 수 있어요.</p>`; },
-edit() { head('품목 수정 · 삭제','이름·수량·메모를 고치거나 품목을 지워요','nav:settings'); nav('settings'); const it = V.it || '', i = it && item(it);
+edit() { head('품목 수정 · 삭제','이름·수량·메모·S/N을 고치거나 품목을 지워요','nav:settings'); nav('settings'); const it = V.it || '', i = it && item(it);
   const cnt = p => DB.units.filter(u => u.item===it && u.pool===p).length;
   return `<div class="card">${sel('ei','it',it)}
   ${i ? `<label for="en">제품명</label><input id="en" value="${esc(i.name)}"><label for="eo">메모</label><input id="eo" value="${esc(i.note)}">
   <label>수량 (대여 중인 마지막 번호는 줄일 수 없어요)</label>
   <div class="seg">${['S','D'].map(p => `<div class="row" style="border:1px solid var(--line);border-radius:10px;padding:6px 8px"><span>${poolName(p)} <b>${cnt(p)}</b></span><span><button class="chip" data-act="qty:${p}:-1">−</button> <button class="chip" data-act="qty:${p}:1">＋</button></span></div>`).join('')}</div>
-  <p class="note err" id="eerr" style="margin-top:6px"></p><button class="btn" data-act="doedit" style="margin-top:8px">이름·메모 저장</button>
-  <button class="btn ghost" data-act="del" style="margin-top:8px;color:var(--red)">이 품목 삭제</button>` : ''}</div>`; },
+  <p class="note err" id="eerr" style="margin-top:6px"></p><button class="btn" data-act="doedit" style="margin-top:8px">이름·메모 저장</button></div>
+  <div class="card"><div class="row"><h3>S/N · 번호별</h3><small class="note">비우면 S/N 삭제</small></div>
+  ${DB.units.filter(u => u.item===it).map(u => `<div class="row" style="margin-top:8px"><span style="flex:none;width:72px;font-size:14px;font-weight:700">${esc(unum(u))}</span><input id="sn-${esc(u.code)}" data-code="${esc(u.code)}" data-old="${esc(u.sn||'')}" class="snin" value="${esc(u.sn||'')}" placeholder="S/N 없음" autocapitalize="characters"></div>`).join('')}
+  <p class="note err" id="snerr" style="margin-top:6px"></p><button class="btn" data-act="dosn" style="margin-top:8px">S/N 저장</button></div>
+  <div class="card"><button class="btn ghost" data-act="del" style="color:var(--red)">이 품목 삭제</button>` : ''}</div>`; },
 staff() { head('직원','성함·권한·메일은 구글 시트 직원 탭에서 고쳐요','nav:settings'); nav('settings');
   return `<div class="card">${DB.users.map(u => `<div class="item row" style="cursor:default"><span><b>${esc(u.n)}</b><p>${esc(u.role)}</p></span>${isAdmin() ? `<button class="chip" data-act="pinreset:${esc(u.n)}">비번 초기화</button>` : ''}</div>`).join('')}</div>
   <p class="note" id="sterr"></p><p class="note">비밀번호를 잊은 직원은 장현익 님이나 박은서 님이 초기화하면, 다음 로그인 때 새로 정해요.</p>`; },
@@ -446,6 +451,9 @@ document.addEventListener('click', async e => { const t = e.target.closest('[dat
   case 'print': window.print(); break;
   case 'qs': V.qs = arg; render(); break;
   case 'qty': { const [pp, dd] = arg.split(':'); apply(await call('qty', {id:V.it, pool:pp, delta:+dd})); render(); break; }
+  case 'dosn': { const ins = [...document.querySelectorAll('.snin')]; const list = ins.filter(i => i.value.trim() !== i.dataset.old).map(i => ({code:i.dataset.code, sn:i.value.trim()}));
+    if (!list.length) return err('snerr','바뀐 S/N이 없어요'); const all = ins.map(i => i.value.trim()).filter(Boolean); if (new Set(all).size !== all.length) return err('snerr','같은 S/N이 두 번 들어갔어요');
+    apply(await call('setsn', {list})); render(); $('snerr').textContent = 'S/N '+list.length+'개를 저장했어요'; break; }
   case 'doedit': apply(await call('edititem', {id:V.it, name:$('en').value.trim(), note:$('eo').value.trim()})); render(); $('eerr').textContent = '저장했어요'; break;
   case 'del': { const i = item(V.it); openSheet(`<h3>${esc(i.name)} 삭제</h3><p class="note">개별 번호와 바코드·QR 연결이 모두 지워져요. 기록 탭의 지난 기록은 남아요.</p><button class="btn red" data-act="dodel">삭제하기</button><button class="btn ghost" data-act="close">취소</button>`); break; }
   case 'dodel': apply(await call('delitem', {id:V.it})); go({v:'edit'}); break;
