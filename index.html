@@ -62,9 +62,11 @@ body{margin:0;background:var(--bg);color:var(--light);font:15px/1.5 "Noto Sans K
 .pool{border:1px solid var(--line);border-radius:10px;padding:6px 8px}
 .pool small{display:block;font-size:11px;color:var(--muted)}
 .pool b{font-size:15px;font-variant-numeric:tabular-nums}
-.meter{height:5px;border-radius:5px;background:#eef1f5;margin-top:4px;overflow:hidden}
-.meter span{display:block;height:100%;background:var(--ok)}
-.pool.demo .meter span{background:#4a6aa5}
+.meter{height:10px;border-radius:5px;background:#f8c9a6;margin-top:6px;overflow:hidden}
+.meter span{display:block;height:100%;background:#16a34a}
+.pool.demo .meter span{background:#2563eb}
+.legend{display:flex;gap:14px;justify-content:center;font-size:12px;color:var(--lm)}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .chip{font:inherit;font-size:13px;padding:7px 11px;border-radius:10px;background:#f3f5f8;border:1px solid var(--line);color:var(--ink);cursor:pointer}
 .chip.on{background:var(--acs);border-color:var(--ac);color:var(--acd);font-weight:700}
@@ -298,6 +300,7 @@ status() { const out = DB.units.filter(u => u.r).length;
   return `<button class="btn dark" data-act="refresh" style="padding:9px;font-size:13px">↻ 새로고침${DB.updated ? ' · '+pad(DB.updated.getHours())+':'+pad(DB.updated.getMinutes())+' 기준' : ''}</button>
   <input id="sq" placeholder="🔍 제품 이름, 성함, 고객사 검색" value="${esc(V.q||'')}" data-inp="q">
   <div class="chips dchips">${[['all','전체'],['out','대여 중'],['late','기간 임박·지남'],['demo','데모 있는 제품']].map(([k,t]) => `<button class="chip ${f===k?'on':''}" data-act="f:${k}">${t}</button>`).join('')}</div>
+  <div class="legend"><span><i style="background:#16a34a"></i>재고 남음</span><span><i style="background:#2563eb"></i>데모 남음</span><span><i style="background:#f8c9a6"></i>대여 중</span></div>
   <div class="card" style="padding:4px 14px">${its.length ? its.map(x => `<div class="item" data-act="item:${esc(x.i.id)}"><div class="row"><b>${esc(x.i.name)}</b>${x.us.some(u => { const l = left(u.r); return l !== null && l < 0; }) ? '<span class="tag t-late">기간 지남</span>' : x.D.length ? '<span class="tag t-demo">데모 있음</span>' : ''}</div>
   <div class="pools" style="${x.D.length ? '' : 'grid-template-columns:1fr'}">${pool(x.S,'','재고')}${x.D.length ? pool(x.D,'demo','데모') : ''}</div></div>`).join('') : '<p class="empty">찾는 제품이 없어요</p>'}</div>`; },
 item() { const i = item(V.id); head(i.name,'번호를 누르면 상세 화면으로 가요','nav:status'); nav('status');
