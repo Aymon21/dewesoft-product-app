@@ -117,7 +117,7 @@ textarea{font-size:12px;height:160px;font-family:ui-monospace,monospace}
 .unit{font:inherit;font-size:12px;border-radius:8px;padding:6px;border:1px solid var(--line);background:#fff;cursor:pointer;text-align:left;color:var(--ink)}
 .unit small{display:block;color:var(--muted);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .unit.out{background:var(--acs);border-color:#f6c3a3}.unit.late{background:var(--reds);border-color:#f2b1b1}
-#reader{width:100%;min-height:220px;border-radius:14px;overflow:hidden;background:#14181d;display:grid;place-items:center;color:var(--lm);font-size:13px}
+#reader{width:100%;aspect-ratio:1/1;max-height:62vh;min-height:220px;border-radius:14px;overflow:hidden;background:#14181d;display:grid;place-items:center;color:var(--lm);font-size:13px}
 #reader video{width:100%!important;display:block}
 #busy{position:absolute;inset:0;z-index:9;background:rgba(20,23,28,.45);display:grid;place-items:center}
 #busy span{background:#fff;color:var(--ink);border-radius:12px;padding:10px 16px;font-weight:700;font-size:14px}
@@ -266,7 +266,7 @@ home() { head('안녕하세요, '+ME.name+' 님','제품의 QR 또는 바코드�
 scan() { head('스캔','QR이나 바코드를 네모 안에 맞춰 주세요','nav:home'); nav('home');
   const it = V.it || '', hasD = it && DB.units.some(u => u.item===it && u.pool==='D'), pool = hasD ? (V.pool||'S') : 'S';
   const list = it ? DB.units.filter(u => u.item===it && u.pool===pool) : [];
-  return `<div id="reader">카메라를 준비하는 중…</div><p class="note" id="camerr"></p>
+  return `<div id="reader">카메라를 준비하는 중…</div><p class="note" style="text-align:center">QR은 네모 안에 꽉 차게, 바코드는 네모 가운데를 가로로 지나가게 맞춰 주세요</p><p class="note err" id="camerr"></p>
   <div class="card"><h3>코드 직접 입력</h3><div class="row"><input id="sc" placeholder="예: A02-S05 또는 바코드 번호"><button class="btn" style="width:auto;padding:10px 16px" data-act="code">확인</button></div><p class="note err" id="serr"></p></div>
   <details class="card"><summary style="cursor:pointer;font-weight:700;font-size:14px">라벨이 떨어졌을 때 · 목록에서 고르기</summary>
   <div style="margin-top:8px">${sel('si','it',it)}
@@ -363,7 +363,7 @@ function startScan() {
   if (!window.Html5Qrcode) return fail('스캔 기능을 불러오지 못했어요. 아래에 코드를 직접 입력해 주세요.');
   el.textContent = '';
   const s = new Html5Qrcode('reader'); scanner = s;
-  s.start({facingMode:'environment'}, {fps:10, qrbox:{width:230, height:150}}, txt => {
+  s.start({facingMode:'environment'}, {fps:12, aspectRatio:1, qrbox:(w, h) => { const n = Math.max(160, Math.floor(Math.min(w, h) * 0.72)); return {width:n, height:n}; }}, txt => {
     stopScan().then(() => {
       if (V.v === 'link') { V.bc = txt.trim(); V.bcscan = false; render(); $('lmsg').textContent = '읽었어요: '+txt; return; }
       const f = unitBy(txt); if (f) go({v:'unit', code:f.code}); else unknownCode(txt.trim());
