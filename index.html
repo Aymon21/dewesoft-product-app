@@ -193,8 +193,9 @@ const LOCAL = {
     u.r = {u:ME.name, c:p.cust, s:today(), d}; llog('대여',u,ME.name,ME.name,p.cust,d); },
   return(p) { const u = lunit(p.code); if (!u.r) throw Error('이미 보관 중인 제품이에요'); llog(u.r.u===ME.name?'반납':'대리 반납',u,ME.name,u.r.u,u.r.c,u.r.d); u.r = null; },
   extend(p) { const u = lunit(p.code); const base = u.r.d && u.r.d > today() ? u.r.d : today(); u.r.d = addDays(base, p.days); llog('기간 연장',u,ME.name,u.r.u,u.r.c,u.r.d); },
-  additem(p) { const id = 'A'+pad(Math.max(0,...LDB.items.map(i => +i.id.slice(1)))+1); LDB.items.push({id, name:p.name, note:p.note||''}); mk(LDB,id,'S',p.stock,0); mk(LDB,id,'D',p.demo,0); return {id}; },
-  link(p) { const dup = LDB.units.find(x => x.bc === p.bc && x.code !== p.code); if (dup) throw Error('이미 '+dup.code+'에 연결된 바코드예요'); lunit(p.code).bc = p.bc; },
+  additem(p) { const id = 'A'+pad(Math.max(0,...LDB.items.map(i => +i.id.slice(1)))+1); LDB.items.push({id, name:p.name, note:p.note||''}); mk(LDB,id,'S',p.stock,0); mk(LDB,id,'D',p.demo,0);
+    const sns = p.sn || []; LDB.units.filter(u => u.item === id).forEach((u,i) => { if (sns[i]) u.sn = sns[i]; }); return {id}; },
+  link(p) { const dup = LDB.units.find(x => x.bc === p.bc && x.code !== p.code); if (dup) throw Error('이미 '+dup.code+'에 연결된 바코드/QR이에요'); lunit(p.code).bc = p.bc; },
   edititem(p) { const i = LDB.items.find(x => x.id === p.id); i.name = p.name || i.name; i.note = p.note; },
   qty(p) { if (p.delta > 0) { mk(LDB,p.id,p.pool,1,0); return; } const us = LDB.units.filter(x => x.item===p.id && x.pool===p.pool); const last = us[us.length-1];
     if (!last) throw Error('줄일 수량이 없어요'); if (last.r) throw Error('마지막 번호가 대여 중이라 줄일 수 없어요'); LDB.units.splice(LDB.units.indexOf(last),1); },
@@ -225,7 +226,7 @@ function logout() { ME = null; SESSION = null; DB = null; ls.set(KEY+'-auth', nu
 
 const $ = id => document.getElementById(id);
 const item = id => DB.items.find(i => i.id === id) || {name:'(삭제된 품목)', note:''};
-const unitBy = c => { c = c.trim(); return DB.units.find(u => u.code.toUpperCase() === c.toUpperCase() || (u.bc && u.bc === c)); };
+const unitBy = c => { c = c.trim(); return DB.units.find(u => u.code.toUpperCase() === c.toUpperCase() || (u.bc && u.bc === c) || (u.sn && u.sn.toUpperCase() === c.toUpperCase())); };
 const poolName = p => p === 'D' ? '데모' : '재고';
 const uname = u => item(u.item).name;
 const unum = u => poolName(u.pool)+' '+u.code.slice(-2);
@@ -272,7 +273,7 @@ scan() { head('스캔','QR이나 바코드를 네모 안에 맞춰 주세요','n
   ${hasD ? `<div class="seg" style="margin-top:8px"><button class="chip ${pool==='S'?'on':''}" data-act="pool:S">재고</button><button class="chip ${pool==='D'?'on':''}" data-act="pool:D">데모</button></div>` : ''}
   ${it ? `<div class="units" style="margin-top:8px">${list.map(u => { const l = left(u.r); return `<button class="unit ${u.r?(l!==null&&l<0?'late':'out'):''}" data-act="unit:${esc(u.code)}">${esc(unum(u))}<small>${u.r?'대여 중':'보관 중'}</small></button>`; }).join('')}</div>` : ''}</div></details>`; },
 unit() { const u = DB.units.find(x => x.code === V.code); if (!u) return '<p class="empty">제품을 찾을 수 없어요</p>';
-  head(uname(u), unum(u)+' · '+u.code+(u.bc?' · 바코드 '+u.bc:''), V.from||'nav:home'); nav(V.navOn||'home');
+  head(uname(u), unum(u)+(u.sn?' · S/N '+u.sn:'')+' · '+u.code+(u.bc && u.bc !== u.sn?' · 바코드/QR '+u.bc:''), V.from||'nav:home'); nav(V.navOn||'home');
   const r = u.r, l = left(r), since = addDays(today(),-183), hist = DB.log.filter(x => x.code===u.code && x.t >= since).slice(0,6);
   let top, btn = '';
   if (!r) { top = `<div class="remain in"><b>보관 중</b><small>지금 빌릴 수 있어요</small></div>`; btn = `<button class="btn" data-act="rent">대여하기</button>`; }
@@ -307,26 +308,27 @@ settings() { head('설정', ME.name+' · '+ME.role); nav('settings');
   return `<div class="menu">${m('pw','🔑','비밀번호 바꾸기')}${m('nav:myhist','🕘','내 대여 이력 (최근 6개월)')}${m('logout','⎋','로그아웃')}</div>
   <p class="note">반납 예정일 이틀 전에 알림 메일이 와요. 받을 메일 주소는 구글 시트의 직원 탭에 적어요.</p>
   ${isAdmin() ? `<p class="note" style="margin-top:6px">관리 <span class="admin">${esc(ME.role)}</span></p><div class="menu">
-  ${m('nav:add','＋','품목 추가')}${m('nav:link','🏷','기존 제품 바코드 연결하기')}${m('nav:qr','▦','QR 라벨 만들기 · 인쇄')}${m('nav:edit','✎','품목 수정 · 삭제')}${m('nav:staff','👤','직원 · 비밀번호 초기화')}
+  ${m('nav:add','＋','품목 추가')}${m('nav:link','🏷','기존 제품 바코드 또는 QR 연결')}${m('nav:qr','▦','QR 라벨 만들기 · 인쇄')}${m('nav:edit','✎','품목 수정 · 삭제')}${m('nav:staff','👤','직원 · 비밀번호 초기화')}
   ${LIVE ? `<a class="card" href="${SHEET_URL}" target="_blank" rel="noopener"><i>▤</i>구글 시트 열기 (엑셀로 내려받기)</a>` : m('nav:export','⤓','현황 내보내기 (CSV)')}
   ${!LIVE ? m('reset','↺','체험 데이터 처음으로 되돌리기') : ''}</div>` : ''}`; },
 myhist() { head('내 대여 이력','최근 6개월','nav:settings'); nav('settings'); const since = addDays(today(),-183); const h = DB.log.filter(x => (x.by===ME.name || x.owner===ME.name) && x.t >= since);
   return `<div class="card">${h.length ? h.map(x => `<div class="item" style="cursor:default"><b>${esc(x.name)}</b><p>${esc(x.pool)} · ${esc(x.type)}${x.cust?' · '+esc(x.cust):''} · ${esc(x.t)}</p></div>`).join('') : '<p class="note">아직 기록이 없어요</p>'}</div>`; },
 add() { head('품목 추가','데모 수량을 0으로 두면 재고만 만들어져요','nav:settings'); nav('settings');
   return `<div class="card"><label for="an">제품명</label><input id="an" placeholder="예: DSI-STG">
+  <label for="asn">S/N</label><input id="asn" placeholder="예: DB25023723 · 여러 개면 쉼표로 구분" autocapitalize="characters">
   <div class="seg"><div><label for="as">재고 수량</label><input id="as" type="number" min="0" value="1" inputmode="numeric"></div><div><label for="ad">데모 수량</label><input id="ad" type="number" min="0" value="0" inputmode="numeric"></div></div>
   <label for="ao">메모 (선택)</label><input id="ao"><p class="note err" id="aerr"></p><button class="btn" data-act="doadd" style="margin-top:6px">추가하기</button></div>
-  <p class="note">추가하면 수량만큼 개별 번호(예: 재고 01, 02…)가 생기고, 번호마다 QR 라벨을 뽑을 수 있어요.</p>`; },
-link() { head('기존 제품 바코드 연결','제조사 바코드를 개별 제품에 연결해요','nav:settings'); nav('settings');
+  <p class="note">추가하면 수량만큼 개별 번호(예: 재고 01, 02…)가 생기고, 번호마다 QR 라벨을 뽑을 수 있어요. S/N은 쉼표로 여러 개 넣으면 재고 01, 02… 다음 데모 01, 02… 순서로 붙어요. 비워 둬도 돼요.</p>`; },
+link() { head('기존 제품 바코드 또는 QR 연결','제품에 붙어 있는 바코드나 QR을 개별 번호에 연결해요','nav:settings'); nav('settings');
   const it = V.it || '', hasD = it && DB.units.some(u => u.item===it && u.pool==='D'), pool = hasD ? (V.pool||'S') : 'S';
   const us = it ? DB.units.filter(u => u.item===it && u.pool===pool) : [];
-  return `<div class="card"><label for="lb">1. 바코드</label><div class="row"><input id="lb" placeholder="바코드 번호" value="${esc(V.bc||'')}" data-inp="bc"><button class="chip" data-act="bcscan" style="white-space:nowrap;flex:none">📷 찍기</button></div>
+  return `<div class="card"><label for="lb">1. 바코드 또는 QR (📷 찍기로 둘 다 읽어요)</label><div class="row"><input id="lb" placeholder="바코드 또는 QR 값" value="${esc(V.bc||'')}" data-inp="bc"><button class="chip" data-act="bcscan" style="white-space:nowrap;flex:none">📷 찍기</button></div>
   <div id="reader" style="margin-top:8px" ${V.bcscan?'':'hidden'}></div><p class="note err" id="camerr"></p>
   <label for="li">2. 제품</label>${sel('li','it',it)}
   <label>3. 재고인가요, 데모인가요?</label><div class="seg"><button class="chip ${pool==='S'?'on':''}" data-act="pool:S">재고</button><button class="chip ${pool==='D'?'on':''}" data-act="pool:D" ${hasD?'':'disabled style="opacity:.4"'}>데모${it&&!hasD?' (없음)':''}</button></div>
   <label for="lu2">4. 개별 번호</label><select id="lu2">${us.map(u => `<option value="${esc(u.code)}" ${u.bc?'':''}>${esc(unum(u))}${u.bc?' · 연결됨 '+esc(u.bc):' · 미연결'}</option>`).join('')}</select>
   <p class="note" id="lmsg" style="margin-top:6px"></p><button class="btn" data-act="dolink" style="margin-top:6px" ${it?'':'disabled'}>연결하기</button></div>
-  <p class="note">연결하면 그다음부터는 누가 이 바코드를 찍어도 고른 번호(재고 또는 데모)로 인식돼요.</p>`; },
+  <p class="note">연결하면 그다음부터는 누가 이 바코드나 QR을 찍어도 고른 번호(재고 또는 데모)로 인식돼요. 본사 QR은 아래 숫자를 타이핑하지 말고 꼭 카메라로 찍어 주세요.</p>`; },
 qr() { head('QR 라벨','크기를 고르고 제품을 고르면 번호마다 라벨이 나와요','nav:settings'); nav('settings'); const it = V.it || '', q = V.qs || 'M';
   const list = it === '*' ? DB.units : DB.units.filter(u => u.item===it);
   return `<div class="card noprint"><label>라벨 크기</label><div class="per" style="grid-template-columns:repeat(3,1fr)">${[['S','8mm'],['M','10mm · 케이블'],['L','22mm · 큰 장비']].map(([k,t]) => `<button class="chip ${q===k?'on':''}" data-act="qs:${k}">${t}</button>`).join('')}</div>
@@ -346,7 +348,7 @@ staff() { head('직원','성함·권한·메일은 구글 시트 직원 탭에�
   return `<div class="card">${DB.users.map(u => `<div class="item row" style="cursor:default"><span><b>${esc(u.n)}</b><p>${esc(u.role)}</p></span>${isAdmin() ? `<button class="chip" data-act="pinreset:${esc(u.n)}">비번 초기화</button>` : ''}</div>`).join('')}</div>
   <p class="note" id="sterr"></p><p class="note">비밀번호를 잊은 직원은 장현익 님이나 박은서 님이 초기화하면, 다음 로그인 때 새로 정해요.</p>`; },
 export() { head('현황 내보내기','엑셀에 붙여 넣을 수 있어요','nav:settings'); nav('settings');
-  const rows = [['제품명','구분','번호','바코드','상태','빌린 사람','고객사','대여일','반납 예정']].concat(DB.units.map(u => [uname(u),poolName(u.pool),u.code,u.bc,u.r?'대여 중':'보관 중',u.r?u.r.u:'',u.r?u.r.c:'',u.r?u.r.s:'',u.r?u.r.d:'']));
+  const rows = [['제품명','구분','번호','S/N','바코드/QR','상태','빌린 사람','고객사','대여일','반납 예정']].concat(DB.units.map(u => [uname(u),poolName(u.pool),u.code,u.sn||'',u.bc,u.r?'대여 중':'보관 중',u.r?u.r.u:'',u.r?u.r.c:'',u.r?u.r.s:'',u.r?u.r.d:'']));
   const csv = rows.map(r => r.map(c => /[",\n]/.test(c) ? '"'+String(c).replace(/"/g,'""')+'"' : c).join(',')).join('\n');
   return `<div class="card"><textarea id="csv" readonly>${esc(csv)}</textarea><button class="btn" data-act="copy" style="margin-top:8px">복사하기</button><p class="note" id="cerr"></p></div>`; }
 };
@@ -363,7 +365,7 @@ function startScan() {
   const s = new Html5Qrcode('reader'); scanner = s;
   s.start({facingMode:'environment'}, {fps:10, qrbox:{width:230, height:150}}, txt => {
     stopScan().then(() => {
-      if (V.v === 'link') { V.bc = txt.trim(); V.bcscan = false; render(); $('lmsg').textContent = '바코드를 읽었어요: '+txt; return; }
+      if (V.v === 'link') { V.bc = txt.trim(); V.bcscan = false; render(); $('lmsg').textContent = '읽었어요: '+txt; return; }
       const f = unitBy(txt); if (f) go({v:'unit', code:f.code}); else unknownCode(txt.trim());
     });
   }, () => {}).catch(() => { scanner = null; fail('카메라 권한을 허용해 주세요. 미리보기 화면에서는 카메라가 꺼져 있어요. 아래에 코드를 직접 입력해 시험해 보세요.'); });
@@ -425,15 +427,17 @@ document.addEventListener('click', async e => { const t = e.target.closest('[dat
   case 'dopw': { const res = await call('setpin', {pin:$('np').value}); SESSION = res.session; ls.set(KEY+'-auth', {name:ME.name, session:SESSION}); apply(res); closeSheet(); break; }
   case 'doadd': { const name = $('an').value.trim(), stock = Math.max(0, +$('as').value||0), demo = Math.max(0, +$('ad').value||0);
     if (!name) return err('aerr','제품명을 입력해 주세요'); if (!stock && !demo) return err('aerr','수량을 1개 이상 입력해 주세요');
-    const res = await call('additem', {name, stock, demo, note:$('ao').value.trim()}); apply(res); go({v:'item', id:res.id}); break; }
+    const sn = $('asn').value.split(/[,\s]+/).map(x => x.trim()).filter(Boolean); if (sn.length > stock + demo) return err('aerr','S/N이 수량('+(stock+demo)+'개)보다 많아요');
+    if (new Set(sn).size !== sn.length) return err('aerr','같은 S/N이 두 번 들어갔어요'); const dup = sn.find(x => DB.units.some(u => u.sn === x)); if (dup) return err('aerr','이미 등록된 S/N이에요: '+dup);
+    const res = await call('additem', {name, stock, demo, sn, note:$('ao').value.trim()}); apply(res); go({v:'item', id:res.id}); break; }
   case 'bcscan': V.bc = $('lb').value; V.bcscan = !V.bcscan; await stopScan(); render(); break;
-  case 'dolink': { const bc = $('lb').value.trim(), code = $('lu2').value; if (!bc) return err('lmsg','바코드 번호를 입력해 주세요');
+  case 'dolink': { const bc = $('lb').value.trim(), code = $('lu2').value; if (!bc) return err('lmsg','바코드나 QR을 찍거나 값을 입력해 주세요');
     apply(await call('link', {code, bc})); V.bc = ''; render(); const t2 = DB.units.find(x => x.code === code); $('lmsg').textContent = '연결했어요: '+uname(t2)+' · '+unum(t2)+' ← '+bc; break; }
   case 'print': window.print(); break;
   case 'qs': V.qs = arg; render(); break;
   case 'qty': { const [pp, dd] = arg.split(':'); apply(await call('qty', {id:V.it, pool:pp, delta:+dd})); render(); break; }
   case 'doedit': apply(await call('edititem', {id:V.it, name:$('en').value.trim(), note:$('eo').value.trim()})); render(); $('eerr').textContent = '저장했어요'; break;
-  case 'del': { const i = item(V.it); openSheet(`<h3>${esc(i.name)} 삭제</h3><p class="note">개별 번호와 바코드 연결이 모두 지워져요. 기록 탭의 지난 기록은 남아요.</p><button class="btn red" data-act="dodel">삭제하기</button><button class="btn ghost" data-act="close">취소</button>`); break; }
+  case 'del': { const i = item(V.it); openSheet(`<h3>${esc(i.name)} 삭제</h3><p class="note">개별 번호와 바코드·QR 연결이 모두 지워져요. 기록 탭의 지난 기록은 남아요.</p><button class="btn red" data-act="dodel">삭제하기</button><button class="btn ghost" data-act="close">취소</button>`); break; }
   case 'dodel': apply(await call('delitem', {id:V.it})); go({v:'edit'}); break;
   case 'pinreset': await call('resetpin', {target:arg}); $('sterr').textContent = arg+' 님 비밀번호를 초기화했어요. 다음 로그인 때 새로 정해요.'; break;
   case 'copy': navigator.clipboard?.writeText($('csv').value).then(() => $('cerr').textContent = '복사했어요. 엑셀에 붙여 넣으세요.', () => $('cerr').textContent = '복사가 막혀 있어요. 글을 길게 눌러 직접 복사하세요.'); break;
