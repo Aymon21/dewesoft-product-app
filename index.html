@@ -266,7 +266,7 @@ home() { head('안녕하세요, '+ME.name+' 님','제품의 QR 또는 바코드�
 scan() { head('스캔','QR이나 바코드를 네모 안에 맞춰 주세요','nav:home'); nav('home');
   const it = V.it || '', hasD = it && DB.units.some(u => u.item===it && u.pool==='D'), pool = hasD ? (V.pool||'S') : 'S';
   const list = it ? DB.units.filter(u => u.item===it && u.pool===pool) : [];
-  return `<div id="reader">카메라를 준비하는 중…</div><p class="note" style="text-align:center">QR은 네모 안에 꽉 차게, 바코드는 네모 가운데를 가로로 지나가게 맞춰 주세요</p><p class="note err" id="camerr"></p>
+  return `<div id="reader">카메라를 준비하는 중…</div><div id="zoombox"></div><p class="note" style="text-align:center">QR은 네모 안에 꽉 차게, 바코드는 네모 가운데를 가로로 지나가게 맞춰 주세요</p><p class="note err" id="camerr"></p>
   <div class="card"><h3>코드 직접 입력</h3><div class="row"><input id="sc" placeholder="예: A02-S05 또는 바코드 번호"><button class="btn" style="width:auto;padding:10px 16px" data-act="code">확인</button></div><p class="note err" id="serr"></p></div>
   <details class="card"><summary style="cursor:pointer;font-weight:700;font-size:14px">라벨이 떨어졌을 때 · 목록에서 고르기</summary>
   <div style="margin-top:8px">${sel('si','it',it)}
@@ -308,7 +308,7 @@ settings() { head('설정', ME.name+' · '+ME.role); nav('settings');
   return `<div class="menu">${m('pw','🔑','비밀번호 바꾸기')}${m('nav:myhist','🕘','내 대여 이력 (최근 6개월)')}${m('logout','⎋','로그아웃')}</div>
   <p class="note">반납 예정일 이틀 전에 알림 메일이 와요. 받을 메일 주소는 구글 시트의 직원 탭에 적어요.</p>
   ${isAdmin() ? `<p class="note" style="margin-top:6px">관리 <span class="admin">${esc(ME.role)}</span></p><div class="menu">
-  ${m('nav:add','＋','품목 추가')}${m('nav:link','🏷','기존 제품 바코드 또는 QR 연결')}${m('nav:qr','▦','QR 라벨 만들기 · 인쇄')}${m('nav:edit','✎','품목 수정 · 삭제')}${m('nav:staff','👤','직원 · 비밀번호 초기화')}
+  ${m('nav:add','＋','품목 추가')}${m('nav:edit','✎','품목 수정 · 삭제')}${m('nav:link','🏷','기존 제품 바코드 또는 QR 연결')}${m('nav:qr','▦','QR 라벨 만들기 · 인쇄')}${m('nav:staff','👤','직원 · 비밀번호 초기화')}
   ${LIVE ? `<a class="card" href="${SHEET_URL}" target="_blank" rel="noopener"><i>▤</i>구글 시트 열기 (엑셀로 내려받기)</a>` : m('nav:export','⤓','현황 내보내기 (CSV)')}
   ${!LIVE ? m('reset','↺','체험 데이터 처음으로 되돌리기') : ''}</div>` : ''}`; },
 myhist() { head('내 대여 이력','최근 6개월','nav:settings'); nav('settings'); const since = addDays(today(),-183); const h = DB.log.filter(x => (x.by===ME.name || x.owner===ME.name) && x.t >= since);
@@ -323,7 +323,7 @@ link() { head('기존 제품 바코드 또는 QR 연결','제품에 붙어 있�
   const it = V.it || '', hasD = it && DB.units.some(u => u.item===it && u.pool==='D'), pool = hasD ? (V.pool||'S') : 'S';
   const us = it ? DB.units.filter(u => u.item===it && u.pool===pool) : [];
   return `<div class="card"><label for="lb">1. 바코드 또는 QR (📷 찍기로 둘 다 읽어요)</label><div class="row"><input id="lb" placeholder="바코드 또는 QR 값" value="${esc(V.bc||'')}" data-inp="bc"><button class="chip" data-act="bcscan" style="white-space:nowrap;flex:none">📷 찍기</button></div>
-  <div id="reader" style="margin-top:8px" ${V.bcscan?'':'hidden'}></div><p class="note err" id="camerr"></p>
+  <div id="reader" style="margin-top:8px" ${V.bcscan?'':'hidden'}></div><div id="zoombox" ${V.bcscan?'':'hidden'}></div><p class="note err" id="camerr"></p>
   <label for="li">2. 제품</label>${sel('li','it',it)}
   <label>3. 재고인가요, 데모인가요?</label><div class="seg"><button class="chip ${pool==='S'?'on':''}" data-act="pool:S">재고</button><button class="chip ${pool==='D'?'on':''}" data-act="pool:D" ${hasD?'':'disabled style="opacity:.4"'}>데모${it&&!hasD?' (없음)':''}</button></div>
   <label for="lu2">4. 개별 번호</label><select id="lu2">${us.map(u => `<option value="${esc(u.code)}" ${u.bc?'':''}>${esc(unum(u))}${u.bc?' · 연결됨 '+esc(u.bc):' · 미연결'}</option>`).join('')}</select>
@@ -362,13 +362,22 @@ function startScan() {
   const fail = m => { el.textContent = '카메라를 쓸 수 없어요'; const e = $('camerr'); if (e) e.textContent = m; };
   if (!window.Html5Qrcode) return fail('스캔 기능을 불러오지 못했어요. 아래에 코드를 직접 입력해 주세요.');
   el.textContent = '';
-  const s = new Html5Qrcode('reader'); scanner = s;
-  s.start({facingMode:'environment'}, {fps:12, aspectRatio:1, qrbox:(w, h) => { const n = Math.max(160, Math.floor(Math.min(w, h) * 0.72)); return {width:n, height:n}; }}, txt => {
+  let s; try { s = new Html5Qrcode('reader', {verbose:false, experimentalFeatures:{useBarCodeDetectorIfSupported:true}}); } catch(e) { s = new Html5Qrcode('reader'); } scanner = s;
+  const vc = {facingMode:'environment', width:{ideal:1920}, height:{ideal:1920}, advanced:[{focusMode:'continuous'}]};
+  s.start({facingMode:'environment'}, {fps:12, aspectRatio:1, videoConstraints:vc, qrbox:(w, h) => { const n = Math.max(160, Math.floor(Math.min(w, h) * 0.72)); return {width:n, height:n}; }}, txt => {
     stopScan().then(() => {
       if (V.v === 'link') { V.bc = txt.trim(); V.bcscan = false; render(); $('lmsg').textContent = '읽었어요: '+txt; return; }
       const f = unitBy(txt); if (f) go({v:'unit', code:f.code}); else unknownCode(txt.trim());
     });
-  }, () => {}).catch(() => { scanner = null; fail('카메라 권한을 허용해 주세요. 미리보기 화면에서는 카메라가 꺼져 있어요. 아래에 코드를 직접 입력해 시험해 보세요.'); });
+  }, () => {}).then(() => camTools(s)).catch(() => { scanner = null; fail('카메라 권한을 허용해 주세요. 미리보기 화면에서는 카메라가 꺼져 있어요. 아래에 코드를 직접 입력해 시험해 보세요.'); });
+}
+function camTools(s) {
+  let caps = {}; try { caps = s.getRunningTrackCapabilities() || {}; } catch(e) {}
+  try { if ((caps.focusMode || []).includes('continuous')) s.applyVideoConstraints({advanced:[{focusMode:'continuous'}]}).catch(() => {}); } catch(e) {}
+  const box = $('zoombox'); if (!box) return;
+  const z = caps.zoom; if (!z || !(z.max > 1)) { box.innerHTML = '<p class="note" style="text-align:center">초점이 안 맞으면 휴대폰을 15~20cm 떨어뜨려 보세요</p>'; return; }
+  const steps = [1, 2, 3, 4].filter(v => v >= (z.min || 1) && v <= z.max);
+  box.innerHTML = `<div class="chips dchips" style="justify-content:center">${steps.map(v => `<button class="chip ${v===1?'on':''}" data-act="zoom:${v}">${v}배</button>`).join('')}</div><p class="note" style="text-align:center">작은 QR은 15~20cm 떨어뜨리고 2배로 찍으면 초점이 잘 맞아요</p>`;
 }
 function unknownCode(txt) { V.lastUnknown = txt;
   if (isAdmin()) openSheet(`<h3>아직 연결되지 않은 코드예요</h3><p class="note">${esc(txt)}</p><p class="note">본사 QR이나 제조사 바코드라면 지금 제품 번호에 연결해 두세요. 다음부터는 누가 찍어도 바로 인식돼요.</p><button class="btn" data-act="linkthis">이 코드를 제품에 연결하기</button><button class="btn ghost" data-act="close">닫기</button>`);
@@ -405,6 +414,7 @@ document.addEventListener('click', async e => { const t = e.target.closest('[dat
   case 'logout': logout(); USERS = LIVE ? await call('users') : LOCAL.users(); render(); break;
   case 'code': { const v = $('sc').value.trim(); const f = unitBy(v); if (!f) { if (v) unknownCode(v); return; } go({v:'unit', code:f.code}); break; }
   case 'linkthis': go({v:'link', bc:V.lastUnknown}); break;
+  case 'zoom': if (scanner) { try { await scanner.applyVideoConstraints({advanced:[{zoom:+arg}]}); document.querySelectorAll('[data-act^="zoom:"]').forEach(b => b.classList.toggle('on', b.dataset.act === 'zoom:'+arg)); } catch(x) {} } break;
   case 'pool': V.pool = arg; await stopScan(); render(); break;
   case 'unit': go({v:'unit', code:arg}); break;
   case 'unit2': go({v:'unit', code:arg, from:'item:'+V.id, navOn:'status'}); break;
